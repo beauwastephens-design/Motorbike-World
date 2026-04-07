@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MX World 3D Mobile Pro</title>
+<style>
+body{margin:0;overflow:hidden;font-family:sans-serif;}
+#ui{position:fixed;bottom:0;width:100%;display:flex;justify-content:space-between;padding:10px;box-sizing:border-box;}
+.left,.right{display:flex;gap:10px;}
+button{padding:18px;font-size:16px;border:none;border-radius:12px;background:#222;color:white;opacity:0.85;}
+</style>
+</head>
+<body>
+<div id="ui">
+  <div class="left">
+    <button id="brake">Brake</button>
+    <button id="wheelie">⬆</button>
+  </div>
+  <div class="right">
+    <button id="throttle">Gas</button>
+    <button id="left">⟲</button>
+    <button id="right">⟳</button>
+    <button id="endo">⬇</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,2000);
+const renderer=new THREE.WebGLRenderer();
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const light=new THREE.DirectionalLight(0xffffff,1);
+light.position.set(10,20,10);
+scene.add(light);
+
+// TERRAIN WITH RAMPS
+const geo=new THREE.PlaneGeometry(3000,300,300,40);
+geo.rotateX(-Math.PI/2);
+for(let i=0;i<geo.attributes.position.count;i++){
+ let x=geo.attributes.position.getX(i);
+ let z=geo.attributes.position.getZ(i);
+ let y=Math.sin(x*0.01)*4;
+
+ // add ramps
+ if(x%200>150){ y+= (x%50)*0.3; }
+
+ geo.attributes.position.setY(i,y);
+}
+geo.computeVertexNormals();
+const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x6d4c41}));
+scene.add(ground);
+
+function getHeight(x,z){
+ let y=Math.sin(x*0.01)*4;
+ if(x%200>150){ y+= (x%50)*0.3; }
+ return y;
+}
+
+// BIKE
+const bike=new THREE.Group();
+scene.add(bike);
+
+const body=new THREE.Mesh(new THREE.BoxGeometry(2,0.5,1),new THREE.MeshStandardMaterial({color:0xff0000}));
+bike.add(body);
+
+function wheel(x){
+ let w=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.5,16),new THREE.MeshStandardMaterial({color:0x000000}));
+ w.rotation.z=Math.PI/2;
+ w.position.set(x,-0.5,0);
+ bike.add(w);
+ return w;
+}
+
+const frontWheel=wheel(1);
+const backWheel=wheel(-1);
+
+const rider=new THREE.Mesh(new THREE.BoxGeometry(0.5,1,0.5),new THREE.MeshStandardMaterial({color:0x0000ff}));
+rider.position.y=1;
+bike.add(rider);
+
+let speed=0,velY=0;
+let throttle=0,brake=0;
+let rotSpeed=0;
+let tilt=0;
+let airborne=false;
+
+function animate(){
+ requestAnimationFrame(animate);
+
+ // ENGINE
+ speed+=throttle*0.03;
+ speed-=brake*0.05;
+ speed*=0.99;
+ speed=Math.max(0,Math.min(speed,1.3));
+
+ bike.position.x+=speed*10;
+
+ // GRAVITY
+ velY-=0.03;
+ bike.position.y+=velY;
+
+ // ROTATION
+ bike.rotation.z+=rotSpeed;
+ bike.rotation.z+=tilt;
+ tilt*=0.9;
+
+ let groundY=getHeight(bike.position.x,0)+1;
+
+ // AUTO JUMP FROM RAMPS
+ if(bike.position.y<=groundY){
+  let slope=getHeight(bike.position.x+2,0)-getHeight(bike.position.x,0);
+
+  bike.position.y=groundY;
+
+  if(slope>0.5){
+    velY=slope*0.8; // launch from ramp
+    airborne=true;
+  } else {
+    velY=0;
+    airborne=false;
+  }
+
+  bike.rotation.z*=0.6;
+ } else {
+  airborne=true;
+ }
+
+ // rider lean
+ if(throttle) rider.position.z=-0.3;
+ else if(brake) rider.position.z=0.3;
+ else rider.position.z=0;
+
+ // CAMERA
+ camera.position.x=bike.position.x-12;
+ camera.position.y=bike.position.y+6;
+ camera.position.z=12;
+ camera.lookAt(bike.position);
+
+ renderer.render(scene,camera);
+}
+
+// TOUCH CONTROLS
+function hold(el,on,off){
+ el.addEventListener('touchstart',on);
+ el.addEventListener('touchend',off);
+}
+
+hold(document.getElementById('throttle'),()=>throttle=1,()=>throttle=0);
+hold(document.getElementById('brake'),()=>brake=1,()=>brake=0);
+hold(document.getElementById('left'),()=>rotSpeed=-0.12,()=>rotSpeed=0);
+hold(document.getElementById('right'),()=>rotSpeed=0.12,()=>rotSpeed=0);
+hold(document.getElementById('wheelie'),()=>tilt=0.08,()=>{});
+hold(document.getElementById('endo'),()=>tilt=-0.08,()=>{});
+
+animate();
+</script>
+</body>
+</html>
