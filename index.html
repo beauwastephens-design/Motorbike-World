@@ -2,160 +2,194 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>MX World 3D Mobile Pro</title>
+<title>MX World ULTRA REAL</title>
 <style>
-body{margin:0;overflow:hidden;font-family:sans-serif;}
-#ui{position:fixed;bottom:0;width:100%;display:flex;justify-content:space-between;padding:10px;box-sizing:border-box;}
-.left,.right{display:flex;gap:10px;}
-button{padding:18px;font-size:16px;border:none;border-radius:12px;background:#222;color:white;opacity:0.85;}
+body{margin:0;overflow:hidden;background:#000;}
+#ui{position:fixed;bottom:0;width:100%;display:flex;justify-content:space-between;padding:10px;}
+button{padding:16px;font-size:14px;border:none;border-radius:12px;background:#222;color:white;opacity:0.9;}
 </style>
 </head>
 <body>
 <div id="ui">
-  <div class="left">
-    <button id="brake">Brake</button>
-    <button id="wheelie">⬆</button>
-  </div>
-  <div class="right">
-    <button id="throttle">Gas</button>
-    <button id="left">⟲</button>
-    <button id="right">⟳</button>
-    <button id="endo">⬇</button>
-  </div>
+  <button id="brake">Brake</button>
+  <button id="wheelie">⬆</button>
+  <button id="throttle">Gas</button>
+  <button id="left">⟲</button>
+  <button id="right">⟳</button>
+  <button id="endo">⬇</button>
+  <button id="trick">Trick</button>
+  <button id="respawn">Respawn</button>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/examples/js/loaders/RGBELoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/examples/js/controls/OrbitControls.js"></script>
 <script>
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x87ceeb);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,5000);
 
-const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,2000);
-const renderer=new THREE.WebGLRenderer();
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
 renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled=true;
 document.body.appendChild(renderer.domElement);
 
-const light=new THREE.DirectionalLight(0xffffff,1);
-light.position.set(10,20,10);
-scene.add(light);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;
 
-// TERRAIN WITH RAMPS
-const geo=new THREE.PlaneGeometry(3000,300,300,40);
+// HDR SKY (PUT YOUR FILE NAME HERE)
+const rgbeLoader=new THREE.RGBELoader();
+rgbeLoader.load('sky.hdr',function(texture){
+ texture.mapping=THREE.EquirectangularReflectionMapping;
+ scene.environment=texture;
+ scene.background=texture;
+});
+
+// LIGHT
+const sun=new THREE.DirectionalLight(0xffffff,1.5);
+sun.position.set(100,200,100);
+sun.castShadow=true;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0x555555));
+
+// GROUND TEXTURE (PUT YOUR FILE NAME HERE)
+const texLoader=new THREE.TextureLoader();
+const groundTex=texLoader.load('ground.jpg');
+groundTex.wrapS=groundTex.wrapT=THREE.RepeatWrapping;
+groundTex.repeat.set(120,20);
+
+const geo=new THREE.PlaneGeometry(5000,500,300,60);
 geo.rotateX(-Math.PI/2);
 for(let i=0;i<geo.attributes.position.count;i++){
  let x=geo.attributes.position.getX(i);
  let z=geo.attributes.position.getZ(i);
- let y=Math.sin(x*0.01)*4;
-
- // add ramps
- if(x%200>150){ y+= (x%50)*0.3; }
-
+ let y=Math.sin(x*0.01)*8 + Math.cos(z*0.02)*3;
  geo.attributes.position.setY(i,y);
 }
 geo.computeVertexNormals();
-const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x6d4c41}));
+
+const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:groundTex}));
 scene.add(ground);
 
 function getHeight(x,z){
- let y=Math.sin(x*0.01)*4;
- if(x%200>150){ y+= (x%50)*0.3; }
- return y;
+ return Math.sin(x*0.01)*8 + Math.cos(z*0.02)*3;
 }
 
-// BIKE
-const bike=new THREE.Group();
-scene.add(bike);
+// LOAD BIKE + RIDER
+const loader=new THREE.GLTFLoader();
+let bike;
+loader.load('bike.glb',function(gltf){
+ bike=gltf.scene;
+ bike.scale.set(1,1,1);
 
-const body=new THREE.Mesh(new THREE.BoxGeometry(2,0.5,1),new THREE.MeshStandardMaterial({color:0xff0000}));
-bike.add(body);
+ // LOAD RIDER MODEL (ADD rider.glb TO YOUR FILES)
+ loader.load('rider.glb',function(riderGltf){
+   const rider=riderGltf.scene;
+   rider.scale.set(1,1,1);
 
-function wheel(x){
- let w=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.5,16),new THREE.MeshStandardMaterial({color:0x000000}));
- w.rotation.z=Math.PI/2;
- w.position.set(x,-0.5,0);
- bike.add(w);
- return w;
-}
+   // position rider on bike
+   rider.position.set(0,1,0);
 
-const frontWheel=wheel(1);
-const backWheel=wheel(-1);
+   bike.add(rider);
+ });
 
-const rider=new THREE.Mesh(new THREE.BoxGeometry(0.5,1,0.5),new THREE.MeshStandardMaterial({color:0x0000ff}));
-rider.position.y=1;
-bike.add(rider);
+ scene.add(bike);
+});
 
-let speed=0,velY=0;
+// LOAD TREE MODEL (PUT YOUR FILE NAME HERE)
+loader.load('tree.glb',function(gltf){
+ for(let i=0;i<100;i++){
+   const tree=gltf.scene.clone();
+   let x=Math.random()*4000-2000;
+   let z=Math.random()*200-100;
+   tree.position.set(x,getHeight(x,z),z);
+   scene.add(tree);
+ }
+});
+
+// SIMPLE PHYSICS
+let speed=0,velY=0,steer=0;
+let spawnPoint=new THREE.Vector3(0,5,0);
+let doingTrick=false;
 let throttle=0,brake=0;
-let rotSpeed=0;
-let tilt=0;
-let airborne=false;
 
 function animate(){
  requestAnimationFrame(animate);
+ if(!bike) return;
 
- // ENGINE
- speed+=throttle*0.03;
- speed-=brake*0.05;
+ if(throttle) speed+=0.02;
+ if(brake) speed-=0.05;
  speed*=0.99;
- speed=Math.max(0,Math.min(speed,1.3));
 
- bike.position.x+=speed*10;
+ bike.rotation.y+=steer*(speed*0.05);
+ bike.position.x+=Math.cos(bike.rotation.y)*speed*10;
+ bike.position.z+=Math.sin(bike.rotation.y)*speed*10;
 
- // GRAVITY
- velY-=0.03;
+ velY-=0.04;
  bike.position.y+=velY;
 
- // ROTATION
- bike.rotation.z+=rotSpeed;
- bike.rotation.z+=tilt;
- tilt*=0.9;
+ let groundY=getHeight(bike.position.x,bike.position.z)+1;
+ let onGround=false;
 
- let groundY=getHeight(bike.position.x,0)+1;
-
- // AUTO JUMP FROM RAMPS
  if(bike.position.y<=groundY){
-  let slope=getHeight(bike.position.x+2,0)-getHeight(bike.position.x,0);
-
   bike.position.y=groundY;
-
-  if(slope>0.5){
-    velY=slope*0.8; // launch from ramp
-    airborne=true;
-  } else {
-    velY=0;
-    airborne=false;
-  }
-
-  bike.rotation.z*=0.6;
- } else {
-  airborne=true;
+  velY=0;
+  onGround=true;
  }
 
- // rider lean
- if(throttle) rider.position.z=-0.3;
- else if(brake) rider.position.z=0.3;
- else rider.position.z=0;
+ // save spawn point when on ground
+ if(onGround && speed<0.5){
+   spawnPoint.copy(bike.position);
+ }
 
- // CAMERA
- camera.position.x=bike.position.x-12;
- camera.position.y=bike.position.y+6;
- camera.position.z=12;
- camera.lookAt(bike.position);
+ // rider physics + tricks
+ if(bike.children.length>0){
+   bike.children.forEach(rider=>{
+
+     // lean
+     rider.rotation.z = -steer * speed * 0.5;
+
+     // stand/sit
+     rider.position.y = onGround ? 1.2 : 1.5;
+
+     // suspension bounce
+     rider.position.y += Math.sin(Date.now()*0.01)*(onGround?0.05:0.1);
+
+     // trick system
+     if(doingTrick && !onGround){
+       rider.rotation.x = -1.2;
+       rider.rotation.y += 0.2;
+     } else {
+       rider.rotation.x = 0;
+     }
+
+   });
+ }
+
+ controls.target.copy(bike.position);
+ controls.update();
 
  renderer.render(scene,camera);
 }
 
-// TOUCH CONTROLS
-function hold(el,on,off){
- el.addEventListener('touchstart',on);
- el.addEventListener('touchend',off);
-}
-
+function hold(el,on,off){el.addEventListener('touchstart',on);el.addEventListener('touchend',off);} 
 hold(document.getElementById('throttle'),()=>throttle=1,()=>throttle=0);
 hold(document.getElementById('brake'),()=>brake=1,()=>brake=0);
-hold(document.getElementById('left'),()=>rotSpeed=-0.12,()=>rotSpeed=0);
-hold(document.getElementById('right'),()=>rotSpeed=0.12,()=>rotSpeed=0);
-hold(document.getElementById('wheelie'),()=>tilt=0.08,()=>{});
-hold(document.getElementById('endo'),()=>tilt=-0.08,()=>{});
+hold(document.getElementById('left'),()=>steer=-1,()=>steer=0);
+hold(document.getElementById('right'),()=>steer=1,()=>steer=0);
+
+// trick button
+hold(document.getElementById('trick'),()=>doingTrick=true,()=>doingTrick=false);
+
+// respawn button
+document.getElementById('respawn').addEventListener('click',()=>{
+ if(!bike) return;
+ bike.position.copy(spawnPoint);
+ bike.rotation.set(0,0,0);
+ speed=0;
+ velY=0;
+});
 
 animate();
 </script>
